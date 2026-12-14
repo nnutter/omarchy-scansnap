@@ -13,7 +13,7 @@
 #   scansnap -O              open the PDF when done
 #   scansnap -q              quiet: no desktop notifications
 #   scansnap -P              machine-readable progress lines (used by the Omarchy plugin)
-#   scansnap -R 6 [-o DIR]   list the 6 newest PDFs (TSV) with cached first-page thumbnails
+#   scansnap -R 6 [-o DIR]   list the 6 newest PDFs in DIR and its subfolders (TSV), with thumbnails
 #
 # Needs: sane (scanimage, fujitsu backend), imagemagick, tesseract + language data.
 # Optional: poppler (pdfinfo/pdftoppm) for page counts and thumbnails in -R.
@@ -103,6 +103,7 @@ cache_base() {
 
 # ---- recent scans ------------------------------------------------------------
 # One TSV line per PDF, newest first:  MTIME<TAB>BYTES<TAB>PAGES<TAB>THUMB_PATH<TAB>PDF_PATH
+# Subfolders are searched too (so scans that were filed away still show), hidden ones skipped.
 # Each probe has its own time limit, the listing has an overall one, and PDFs over
 # the size limit are listed without a thumbnail. Thumbnails are cached by path + mtime.
 if ((recent > 0)); then
@@ -120,7 +121,7 @@ if ((recent > 0)); then
   command -v pdftoppm >/dev/null && have_ppm=1
   # (timeout 0 would mean no limit, so a used-up deadline skips the step instead)
   t=$(left "$list_seconds"); ((t > 0)) || exit 0
-  run "$t" find "$out_dir" -maxdepth 1 -type f -iname '*.pdf' -printf '%T@\t%s\t%p\n' 2>/dev/null >"$work/all" || true
+  run "$t" find "$out_dir" -mindepth 1 -name '.*' -prune -o -type f -iname '*.pdf' -printf '%T@\t%s\t%p\n' 2>/dev/null >"$work/all" || true
   # Sort into a file, then take the top: a pipe into head would SIGPIPE sort under pipefail.
   t=$(left "$list_seconds"); ((t > 0)) || exit 0
   run "$t" sort -rn -o "$work/all" "$work/all" || exit 0
@@ -252,16 +253,22 @@ fi
 
 emit "status processing"
 list="$tmp/pages.txt"; : >"$list"
+# ImageMagick keeps its scratch pixel cache in the job folder, so the budget and the
+# watcher see it.
+mkdir -p "$tmp/magick"; export MAGICK_TEMPORARY_PATH=$tmp/magick
+# magick_capped ARGS...: run one ImageMagick step on what is left of the budget. Its
+# scratch cache and the image it writes can be on disk together, so each gets half.
+magick_capped() {
+  local half=$(( $(room_kb) / 2 ))
+  run_capped "$half" "$page_seconds" magick -limit memory 1GiB -limit map 2GiB \
+    -limit disk "$(( half > 1024 ? half / 1024 : 1 ))MiB" -limit time "$page_seconds" "$@"
+}
 for p in "${pages[@]}"; do
   base=${p%.pnm}
   args=()
-  # Each step may write only what is left of the budget, and ImageMagick's own disk
-  # cache is held to the same amount.
-  room=$(room_kb)
-  magick_limits=(-limit memory 1GiB -limit map 2GiB -limit disk "$(( room > 1024 ? room / 1024 : 1 ))MiB" -limit time "$page_seconds")
   if [[ $mode == Color && -z $force_mode ]]; then
     # Like ScanSnap's auto colour detection: store near-colourless pages as grey.
-    run_capped "$room" "$page_seconds" magick "${magick_limits[@]}" "$p" -colorspace HSL -channel G -separate +channel -format '%[fx:mean]' info: >"$tmp/sat" \
+    magick_capped "$p" -colorspace HSL -channel G -separate +channel -format '%[fx:mean]' info: >"$tmp/sat" \
       || fail "Page clean-up failed or took longer than $page_seconds seconds"
     awk 'NR==1{exit !($1 < 0.06)}' "$tmp/sat" && args+=(-colorspace Gray)
   fi
@@ -269,13 +276,12 @@ for p in "${pages[@]}"; do
   run_capped "$(room_kb)" "$page_seconds" tesseract "$p" - --psm 0 >"$tmp/osd" 2>/dev/null || : >"$tmp/osd"
   rot=$(sed -n 's/^Rotate: //p' "$tmp/osd")
   [[ $rot =~ ^(90|180|270)$ ]] && args+=(-rotate "$rot")
-  room=$(room_kb)
   if [[ $mode == Lineart ]]; then
-    run_capped "$room" "$page_seconds" magick "${magick_limits[@]}" "$p" "${args[@]}" "$base.png" \
+    magick_capped "$p" "${args[@]}" "$base.png" \
       || fail "Page clean-up failed or took longer than $page_seconds seconds"
     echo "$base.png" >>"$list"
   else
-    run_capped "$room" "$page_seconds" magick "${magick_limits[@]}" "$p" "${args[@]}" -quality 82 -sampling-factor 4:2:0 \
+    magick_capped "$p" "${args[@]}" -quality 82 -sampling-factor 4:2:0 \
       -density "$res" -units PixelsPerInch "$base.jpg" \
       || fail "Page clean-up failed or took longer than $page_seconds seconds"
     echo "$base.jpg" >>"$list"
