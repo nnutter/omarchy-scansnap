@@ -30,6 +30,9 @@
   "grey": "Grey",
   "bw": "B&W",
   "quality": "QUALITY",
+  "crop": "CROP",
+  "cropSides": "Sides",
+  "cropLength": "Length",
   "recent": "RECENT SCANS",
   "noScans": "No scans yet in %1",
   "pages": {

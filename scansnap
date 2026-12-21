@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scansnap — ScanSnap-style scanning for Fujitsu ScanSnap / fi-series scanners on Linux.
-# Duplex, 300 dpi colour, deskew + crop, blank-page removal, automatic grey for
-# pages with no colour, auto-rotation, and a searchable PDF (OCR).
+# Duplex, 300 dpi colour, deskew, optional crop, blank-page removal, automatic
+# grey for pages with no colour, auto-rotation, and a searchable PDF (OCR).
 #
 #   scansnap                 scan the feeder into one searchable PDF
 #   scansnap -s              simplex (front side only)
@@ -13,6 +13,8 @@
 #   scansnap -O              open the PDF when done
 #   scansnap -q              quiet: no desktop notifications
 #   scansnap -P              machine-readable progress lines (used by the Omarchy plugin)
+#   scansnap -S              let the scanner crop each page to its detected sides
+#   scansnap -L              let the scanner stop at the detected paper length
 #   scansnap -R 6 [-o DIR]   list the 6 newest PDFs in DIR and its subfolders (TSV), with thumbnails
 #
 # Needs: sane (scanimage, fujitsu backend), imagemagick, tesseract + language data.
@@ -34,8 +36,8 @@ list_seconds=${SCANSNAP_LIST_SECONDS:-30}      # -R: the whole listing
 thumb_max_mb=${SCANSNAP_THUMB_MAX_MB:-200}     # -R: larger PDFs get no page count or thumbnail
 
 out_dir=${SCANSNAP_DIR:-$HOME/Documents/ScanSnap}
-source="ADF Duplex" mode=Color res=300 name="" open=0 force_mode="" lang=eng quiet=0 progress=0 recent=0
-while getopts "sgbr:n:o:l:OqPR:h" opt; do
+source="ADF Duplex" mode=Color res=300 name="" open=0 force_mode="" lang=eng quiet=0 progress=0 recent=0 crop_sides=0 crop_length=0
+while getopts "sgbr:n:o:l:OqPR:SLh" opt; do
   case $opt in
     s) source="ADF Front" ;;
     g) force_mode=Gray ;;
@@ -48,8 +50,10 @@ while getopts "sgbr:n:o:l:OqPR:h" opt; do
     q) quiet=1 ;;
     P) progress=1 quiet=1 ;;
     R) recent=$OPTARG ;;
+    S) crop_sides=1 ;;
+    L) crop_length=1 ;;
     *)
-      sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0
+      sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0
       ;;
   esac
 done
@@ -271,8 +275,11 @@ say "Scanning ($source, $mode, ${res} dpi)..."
 mkfifo "$tmp/pages"
 # Each page file is capped at the largest page; the loop below stops the feeder before
 # a page that might not fit in what is left of the budget can start.
-(ulimit -f "$page_kb" && exec timeout --kill-after=5 "$scan_deadline" scanimage -d "$dev" --source "$source" \
-  --mode "$mode" --resolution "$res" --page-width 215.872 --page-height 279.364 --ald=yes --swdeskew=yes --swcrop=yes --swdespeck=1 --swskip=1 \
+scan_args=(-d "$dev" --source "$source" --mode "$mode" --resolution "$res"
+  --page-width 215.872 --page-height 279.364 --swdeskew=yes --swdespeck=1 --swskip=1)
+if ((crop_sides)); then scan_args+=(--swcrop=yes); fi
+if ((crop_length)); then scan_args+=(--ald=yes); fi
+(ulimit -f "$page_kb" && exec timeout --kill-after=5 "$scan_deadline" scanimage "${scan_args[@]}" \
   --format=pnm --batch="$tmp/p%03d.pnm" --batch-print) >"$tmp/pages" 2>"$tmp/scan.err" &
 scan_pid=$!
 n=0 over=""

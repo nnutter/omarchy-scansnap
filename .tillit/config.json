@@ -6,6 +6,13 @@
         "run",
         "check"
       ]
+    },
+    "tier2": {
+      "command": [
+        "mise",
+        "run",
+        "test"
+      ]
     }
   }
 }

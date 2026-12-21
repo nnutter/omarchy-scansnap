@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# Integration tests for the scansnap engine, using a fake `scanimage` that feeds
+# synthetic pages instead of talking to a real scanner.
+set -euo pipefail
+
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+fail() {
+  echo "FAIL: $*" >&2
+  exit 1
+}
+
+font=$(fc-match -f '%{file}' sans)
+[[ -f $font ]] || fail "no sans font found"
+
+# make_page OUT MARKER [ANGLE]
+# A letter-size page with text in the middle, optionally rotated inside the frame.
+make_page() {
+  local out=$1 marker=$2 angle=${3:-0}
+  local args=(-size 1275x1650 xc:white -font "$font" -fill black -pointsize 34 -gravity north)
+  local y=380
+  local line
+  for line in \
+    "TEST DOCUMENT $marker" \
+    "The quick brown fox jumps over the lazy dog." \
+    "Pack my box with five dozen liquor jugs." \
+    "How vexingly quick daft zebras jump." \
+    "Sphinx of black quartz judge my vow." \
+    "The five boxing wizards jump quickly." \
+    "Bright vixens jump dozy fowl quack." \
+    "Jackdaws love my big sphinx of quartz." \
+    "The public library holds many books." \
+    "Please read every page carefully."; do
+    args+=(-annotate "+0+$y" "$line")
+    y=$((y + 54))
+  done
+  local dir
+  dir=$(dirname -- "$out")
+  mkdir -p "$dir"
+  magick "${args[@]}" "$tmp/page.miff"
+  if ((angle != 0)); then
+    magick "$tmp/page.miff" -background white -distort SRT "$angle" -alpha off "pnm:$out"
+  elif [[ $marker == UPSIDE* ]]; then
+    magick "$tmp/page.miff" -rotate 180 -alpha off "pnm:$out"
+  else
+    magick "$tmp/page.miff" -alpha off "pnm:$out"
+  fi
+}
+
+mkdir -p "$tmp/bin" "$tmp/pages"
+cat >"$tmp/bin/scanimage" <<'FAKE'
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >> "${FAKE_SCANIMAGE_LOG:?}"
+for arg in "$@"; do
+  if [[ $arg == -L ]]; then
+    echo "device \`fujitsu:Fake ScanSnap:00000' is a FUJITSU Fake ScanSnap scanner"
+    exit 0
+  fi
+done
+batch=""
+for arg in "$@"; do
+  case $arg in
+    --batch=*) batch=${arg#--batch=} ;;
+  esac
+done
+[[ -n $batch ]] || exit 2
+n=0
+for src in "${FAKE_PAGES:?}"/*.pnm; do
+  n=$((n + 1))
+  out=$(printf -- "$batch" "$n")
+  cp -- "$src" "$out"
+  printf '%s\n' "$out"
+done
+exit 0
+FAKE
+chmod +x "$tmp/bin/scanimage"
+
+export PATH="$tmp/bin:$PATH"
+export FAKE_SCANIMAGE_LOG="$tmp/scanimage.log"
+export FAKE_PAGES="$tmp/pages"
+unset SCANSNAP_DEVICE || true
+
+run_scan() {
+  local name=$1
+  shift
+  : >"$FAKE_SCANIMAGE_LOG"
+  bash "$repo/scansnap" -q -r 150 -o "$tmp/out" -n "$name" "$@" >/dev/null
+  local pdf="$tmp/out/$name.pdf"
+  [[ -s $pdf ]] || fail "$name: PDF was not created"
+  printf '%s\n' "$pdf"
+}
+
+make_page "$FAKE_PAGES/p001.pnm" ALPHA
+
+pdf=$(run_scan default)
+grep -q -- '--swcrop=yes' "$FAKE_SCANIMAGE_LOG" && fail "default scan enabled swcrop"
+grep -q -- '--ald=yes' "$FAKE_SCANIMAGE_LOG" && fail "default scan enabled ald"
+[[ $(pdfinfo "$pdf" | sed -n 's/^Pages: *//p') == 1 ]] || fail "default scan page count"
+
+pdf=$(run_scan sides -S)
+grep -q -- '--swcrop=yes' "$FAKE_SCANIMAGE_LOG" || fail "-S did not enable swcrop"
+grep -q -- '--ald=yes' "$FAKE_SCANIMAGE_LOG" && fail "-S unexpectedly enabled ald"
+[[ -s $pdf ]] || fail "-S scan did not produce a PDF"
+
+pdf=$(run_scan length -L)
+grep -q -- '--ald=yes' "$FAKE_SCANIMAGE_LOG" || fail "-L did not enable ald"
+grep -q -- '--swcrop=yes' "$FAKE_SCANIMAGE_LOG" && fail "-L unexpectedly enabled swcrop"
+[[ -s $pdf ]] || fail "-L scan did not produce a PDF"
+
+pdf=$(run_scan both -S -L)
+grep -q -- '--swcrop=yes' "$FAKE_SCANIMAGE_LOG" || fail "-S -L did not enable swcrop"
+grep -q -- '--ald=yes' "$FAKE_SCANIMAGE_LOG" || fail "-S -L did not enable ald"
+[[ -s $pdf ]] || fail "-S -L scan did not produce a PDF"
+
+echo "ok"

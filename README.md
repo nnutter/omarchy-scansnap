@@ -4,14 +4,14 @@ One-button document scanning from the Omarchy bar for Fujitsu ScanSnap and fi-se
 scanners, with the clean-up ScanSnap Manager does on Windows:
 
 - duplex scanning, with blank backs removed
-- deskew, crop to the paper, despeckle
+- deskew, despeckle
 - automatic colour: pages without colour are stored as grey
 - auto-rotation of pages fed upside down or sideways
 - one searchable PDF per batch (OCR with tesseract), named like ScanSnap Manager
   (`YYYY_MM_DD_HH_MM_SS.pdf`)
 
-The panel has a **Scan** button with sides, colour and quality choices, and your most
-recent scans with thumbnails: click one to open it, or edit its pages in
+The panel has a **Scan** button with sides, colour, quality and crop choices, and your
+most recent scans with thumbnails: click one to open it, or edit its pages in
 [PDF Arranger](https://github.com/pdfarranger/pdfarranger) (handy for deleting
 bleed-through pages). The trash button moves a scan to the desktop Trash, after a
 confirmation. Middle-click the bar icon to scan straight away.
@@ -48,12 +48,16 @@ Removing the plugin leaves your scans and the thumbnail cache (`~/.cache/scansna
 | Default sides | Both sides |
 | Default colour | Auto |
 | Default quality | 300 dpi |
+| Default crop sides | Off |
+| Default crop length | Off |
 | After a scan | Open in viewer (or PDF Arranger, or nothing) |
 | OCR language | `eng` (any tesseract code, e.g. `eng+deu`) |
 | Recent scans to show | 6 |
 
-Sides, colour and quality chosen in the panel last until the shell restarts; the settings
-are the defaults. The panel's THEN choice (view, arrange or nothing) is saved.
+Sides, colour, quality and crop chosen in the panel last until the shell restarts; the
+settings are the defaults. The panel's THEN choice (view, arrange or nothing) is saved.
+The Crop toggles let the scanner backend trim page sides or detect the paper length
+independently; with both off, every page keeps the full 8.5" x 11" frame.
 
 If the scans folder is on a separate drive whose top folder belongs to root, the
 desktop can't create that drive's Trash folder and the trash button reports an error.
@@ -103,6 +107,7 @@ example from a keybinding:
 ```
 scansnap -O                 # scan the feeder, open the PDF
 scansnap -s -g -n receipt   # front only, greyscale, named receipt.pdf
+scansnap -S -L              # let the scanner crop sides / detect length
 scansnap -h                 # all options
 ```
 

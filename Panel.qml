@@ -53,9 +53,23 @@ Panel {
   property string sidesChoice: ""
   property string colorChoice: ""
   property string resChoice: ""
+  property bool cropSidesChoice: false
+  property bool cropLengthChoice: false
+  property bool cropSidesChosen: false
+  property bool cropLengthChosen: false
   readonly property string sides: sidesChoice || (String(setting("sides", "Both sides")) === "Front only" ? "front" : "both")
   readonly property string colorMode: colorChoice || ({ "Colour": "color", "Grey": "gray", "Black & white": "bw" })[String(setting("color", "Auto"))] || "auto"
   readonly property string resolution: resChoice || (String(setting("resolution", "300 dpi")).match(/^(150|300|600)/) || ["", "300"])[1]
+  readonly property bool cropSides: cropSidesChosen ? cropSidesChoice : setting("cropSides", false) === true
+  readonly property bool cropLength: cropLengthChosen ? cropLengthChoice : setting("cropLength", false) === true
+  function setCropSides(v) {
+    cropSidesChoice = v === true
+    cropSidesChosen = true
+  }
+  function setCropLength(v) {
+    cropLengthChoice = v === true
+    cropLengthChosen = true
+  }
 
   // ------------------------------------------------------------ state
   property string scannerName: ""     // e.g. "ScanSnap S1500"
@@ -119,6 +133,8 @@ Panel {
     if (root.sides === "front") a.push("-s")
     if (root.colorMode === "gray") a.push("-g")
     else if (root.colorMode === "bw") a.push("-b")
+    if (root.cropSides) a.push("-S")
+    if (root.cropLength) a.push("-L")
     return a
   }
 
@@ -451,6 +467,28 @@ Panel {
             options: [{ value: "150", label: "150" }, { value: "300", label: "300 dpi" }, { value: "600", label: "600" }]
             value: root.resolution
             onChanged: function(v) { root.resChoice = v }
+          }
+
+          Section { text: strings.t("crop"); height: cropGroup.height; verticalAlignment: Text.AlignVCenter }
+          Row {
+            id: cropGroup
+            spacing: Style.spacing.md
+            Button {
+              text: strings.t("cropSides")
+              iconText: root.cropSides ? "󰄲" : "󰄱"
+              bordered: true
+              selected: root.cropSides
+              focusable: true
+              onClicked: root.setCropSides(!root.cropSides)
+            }
+            Button {
+              text: strings.t("cropLength")
+              iconText: root.cropLength ? "󰄲" : "󰄱"
+              bordered: true
+              selected: root.cropLength
+              focusable: true
+              onClicked: root.setCropLength(!root.cropLength)
+            }
           }
 
           Section { text: strings.t("afterScan"); height: afterGroup.height; verticalAlignment: Text.AlignVCenter }
