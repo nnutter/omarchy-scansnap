@@ -137,6 +137,25 @@ grep -q "CHARLIE" <<<"$text" || fail "page after blank was lost"
 pdf=$(run_scan keep-blanks -k)
 [[ $(pdfinfo "$pdf" | sed -n 's/^Pages: *//p') == 3 ]] || fail "-k did not keep the blank page"
 
+# Singles scans the front side and saves one single-page PDF per page.
+rm -f "$FAKE_PAGES"/*.pnm
+make_page "$FAKE_PAGES/p001.pnm" ALPHA
+make_page "$FAKE_PAGES/p002.pnm" BRAVO
+make_page "$FAKE_PAGES/p003.pnm" CHARLIE
+: >"$FAKE_SCANIMAGE_LOG"
+bash "$repo/scansnap" -q -r 150 -o "$tmp/out" -n singles -1 >/dev/null
+[[ ! -e "$tmp/out/singles.pdf" ]] || fail "singles also wrote a combined PDF"
+grep -q -- '--source ADF Front' "$FAKE_SCANIMAGE_LOG" || fail "singles did not scan front side only"
+i=0
+for marker in ALPHA BRAVO CHARLIE; do
+  i=$((i + 1))
+  pdf=$(printf '%s/singles-%03d.pdf' "$tmp/out" "$i")
+  [[ -s $pdf ]] || fail "singles: missing $(basename "$pdf")"
+  [[ $(pdfinfo "$pdf" | sed -n 's/^Pages: *//p') == 1 ]] || fail "singles: $pdf was not one page"
+  text=$(pdftotext "$pdf" -)
+  grep -q "$marker" <<<"$text" || fail "singles: $pdf has the wrong page"
+done
+
 rm -f "$FAKE_PAGES"/*.pnm
 make_page "$FAKE_PAGES/p001.pnm" ALPHA 20
 make_page "$FAKE_PAGES/p002.pnm" UPSIDE-BRAVO

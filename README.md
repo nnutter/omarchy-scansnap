@@ -8,7 +8,7 @@ scanners, with the clean-up ScanSnap Manager does on Windows:
 - automatic colour: pages without colour are stored as grey
 - auto-rotation of pages fed upside down or sideways
 - one searchable PDF per batch (OCR with tesseract), named like ScanSnap Manager
-  (`YYYY_MM_DD_HH_MM_SS.pdf`)
+  (`YYYY_MM_DD_HH_MM_SS.pdf`), or one single-page PDF per sheet in Singles mode
 
 The panel has a **Scan** button with sides, colour, quality and crop choices, and your
 most recent scans with thumbnails: click one to open it, or edit its pages in
@@ -60,6 +60,9 @@ settings are the defaults. The panel's THEN choice (view, arrange or nothing) is
 The Crop toggles let the scanner backend trim page sides or detect the paper length
 independently, and let the plugin remove pages with almost no dark ink (Blank, on by
 default); with Sides and Length off, every page keeps the full 8.5" x 11" frame.
+Singles scans the front side only and saves each page as its own PDF, numbered from
+`-001` after the scan name (for example `2025_06_01_12_30_00-001.pdf`). With several
+Singles PDFs, THEN opens the scans folder instead of every file.
 
 If the scans folder is on a separate drive whose top folder belongs to root, the
 desktop can't create that drive's Trash folder and the trash button reports an error.
@@ -109,6 +112,7 @@ example from a keybinding:
 ```
 scansnap -O                 # scan the feeder, open the PDF
 scansnap -s -g -n receipt   # front only, greyscale, named receipt.pdf
+scansnap -1 -n doc          # front only, one single-page PDF per sheet
 scansnap -S -L              # let the scanner crop sides / detect length
 scansnap -k                 # keep blank pages (default: remove them)
 scansnap -h                 # all options

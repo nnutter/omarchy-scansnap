@@ -59,7 +59,7 @@ Panel {
   property bool cropSidesChosen: false
   property bool cropLengthChosen: false
   property bool skipBlankChosen: false
-  readonly property string sides: sidesChoice || (String(setting("sides", "Both sides")) === "Front only" ? "front" : "both")
+  readonly property string sides: sidesChoice || ({ "Front only": "front", "Singles": "singles" })[String(setting("sides", "Both sides"))] || "both"
   readonly property string colorMode: colorChoice || ({ "Colour": "color", "Grey": "gray", "Black & white": "bw" })[String(setting("color", "Auto"))] || "auto"
   readonly property string resolution: resChoice || (String(setting("resolution", "300 dpi")).match(/^(150|300|600)/) || ["", "300"])[1]
   readonly property bool cropSides: cropSidesChosen ? cropSidesChoice : setting("cropSides", false) === true
@@ -88,6 +88,8 @@ Panel {
   property int pageCount: 0
   property string message: ""
   property string lastSaved: ""
+  property var savedPaths: []
+  property int savedPages: 0
   property double phaseMs: 0
   property var recent: []
   property double nowMs: Date.now()
@@ -137,7 +139,8 @@ Panel {
 
   function scanArgs() {
     var a = ["bash", root.script, "-P", "-o", root.outputDir, "-r", root.resolution, "-l", root.ocrLanguage]
-    if (root.sides === "front") a.push("-s")
+    if (root.sides === "singles") a.push("-1")
+    else if (root.sides === "front") a.push("-s")
     if (root.colorMode === "gray") a.push("-g")
     else if (root.colorMode === "bw") a.push("-b")
     if (root.cropSides) a.push("-S")
@@ -148,7 +151,7 @@ Panel {
 
   function startScan() {
     if (busy || scanProc.running) return   // a cancelled scan may still be shutting down
-    phase = "scanning"; pageCount = 0; message = ""; phaseMs = Date.now()
+    phase = "scanning"; pageCount = 0; message = ""; savedPaths = []; savedPages = 0; phaseMs = Date.now()
     scanProc.command = scanArgs()
     scanProc.running = true
   }
@@ -190,10 +193,16 @@ Panel {
       var pages = parseInt(rest.slice(0, tab), 10)
       var path = rest.slice(tab + 1)
       if (tab > 0 && path.indexOf(root.outputDir + "/") === 0) {
-        pageCount = isFinite(pages) ? pages : pageCount
+        if (root.sides === "singles") {
+          savedPages += isFinite(pages) ? pages : 1
+          pageCount = savedPages
+        } else {
+          pageCount = isFinite(pages) ? pages : pageCount
+        }
         lastSaved = path
+        if (savedPaths.indexOf(path) === -1) savedPaths = savedPaths.concat([path])
         phase = "saved"; phaseMs = Date.now()
-        afterSaved(path)
+        if (root.sides !== "singles") afterSaved(path)
       }
     } else if (line.indexOf("@error ") === 0) {
       var msg = plain(line.slice(7))
@@ -206,6 +215,14 @@ Panel {
     refreshRecent()
     if (root.afterScan === "arranger" && root.hasArranger) Quickshell.execDetached(["pdfarranger", path])
     else if (root.afterScan !== "none") Quickshell.execDetached(["xdg-open", path])
+  }
+
+  function afterSinglesScan() {
+    if (savedPaths.length === 0) return
+    refreshRecent()
+    if (root.afterScan === "none") return
+    if (savedPaths.length === 1) { afterSaved(savedPaths[0]); return }
+    Quickshell.execDetached(["xdg-open", root.outputDir])
   }
 
   function openFile(path) { Quickshell.execDetached(["xdg-open", path]) }
@@ -223,6 +240,7 @@ Panel {
     pendingDelete = ""
     if (path === "" || trashProc.running) return
     if (lastSaved === path) lastSaved = ""
+    savedPaths = savedPaths.filter(function(p) { return p !== path })
     trashProc.command = ["gio", "trash", "--", path]
     trashProc.running = true
   }
@@ -300,6 +318,7 @@ Panel {
         if (root.phase === "error" && root.message === "") root.message = strings.t("failed")
         root.phaseMs = Date.now()
       }
+      if (code === 0 && root.phase === "saved" && root.sides === "singles") root.afterSinglesScan()
       if (root.phase === "error" && !root.opened)
         Quickshell.execDetached(["notify-send", "-a", "ScanSnap", "ScanSnap", root.plain(root.message)])
       if (root.phase === "error") root.checkScanner()
@@ -455,7 +474,8 @@ Panel {
           Section { text: strings.t("sides"); height: sidesGroup.height; verticalAlignment: Text.AlignVCenter }
           ButtonGroup {
             id: sidesGroup
-            options: [{ value: "both", label: strings.t("bothSides") }, { value: "front", label: strings.t("frontOnly") }]
+            options: [{ value: "both", label: strings.t("bothSides") }, { value: "front", label: strings.t("frontOnly") },
+                      { value: "singles", label: strings.t("singles") }]
             value: root.sides
             onChanged: function(v) { root.sidesChoice = v }
           }
@@ -568,7 +588,7 @@ Panel {
               height: Style.space(64)
               radius: Style.cornerRadius
               color: rowMouse.containsMouse ? Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.07) : "transparent"
-              border.width: modelData.path === root.lastSaved ? 1 : 0
+              border.width: modelData.path === root.lastSaved || root.savedPaths.indexOf(modelData.path) !== -1 ? 1 : 0
               border.color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.6)
 
               MouseArea {
