@@ -1,0 +1,56 @@
+[tools]
+python = "3.14"
+shellcheck = "0.12"
+shfmt = "3.15"
+
+[tasks.check]
+description = "Run shell formatter and linter checks"
+run = '''
+set -euo pipefail
+files=(scansnap)
+[[ -f tests/run ]] && files+=(tests/run)
+shellcheck -S warning "${files[@]}"
+shfmt -d -i 2 -ci "${files[@]}"
+'''
+
+[tasks.install]
+description = "Link this checkout into the local Omarchy shell and put the widget on the bar"
+run = '''
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+id=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["id"])' "$root/manifest.json")
+plugins="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins"
+dest="$plugins/$id"
+
+omarchy plugin validate "$root"
+mkdir -p "$plugins"
+
+if [[ -L $dest ]]; then
+  if [[ $(readlink -f -- "$dest") == "$root" ]]; then
+    echo "$id is already linked to $root"
+  else
+    ln -sfn -- "$root" "$dest"
+    echo "Relinked $id to $root"
+  fi
+elif [[ -e $dest ]]; then
+  if [[ -d $dest/.git ]]; then
+    # Replacing an `omarchy plugin add` clone keeps the bar layout and settings
+    # in shell.json; only the code switches to this working tree.
+    backup="$plugins/.$id.old.$$"
+    mv -- "$dest" "$backup"
+    ln -s -- "$root" "$dest"
+    rm -rf -- "$backup"
+    echo "Replaced installed clone of $id with a link to $root"
+  else
+    echo "Refusing to replace non-git plugin folder: $dest" >&2
+    exit 1
+  fi
+else
+  ln -s -- "$root" "$dest"
+  echo "Linked $id to $root"
+fi
+
+omarchy-shell shell rescanPlugins >/dev/null
+omarchy-shell shell reloadPlugins >/dev/null
+omarchy bar put "$id"
+'''

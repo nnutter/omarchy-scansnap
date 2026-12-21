@@ -1,0 +1,11 @@
+{
+  "validate": {
+    "tier1": {
+      "command": [
+        "mise",
+        "run",
+        "check"
+      ]
+    }
+  }
+}
