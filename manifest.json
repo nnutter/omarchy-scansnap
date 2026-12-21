@@ -22,6 +22,7 @@
       "resolution": "300 dpi",
       "cropSides": false,
       "cropLength": false,
+      "skipBlank": true,
       "afterScan": "Open in viewer",
       "ocrLanguage": "eng",
       "recentCount": 6
@@ -33,6 +34,7 @@
       { "key": "resolution", "type": "enum", "label": "Default quality", "options": ["150 dpi", "300 dpi", "600 dpi"], "defaultValue": "300 dpi" },
       { "key": "cropSides", "type": "boolean", "label": "Default crop sides", "defaultValue": false, "description": "Let the scanner backend trim each page to its detected sides; pages may come out different sizes." },
       { "key": "cropLength", "type": "boolean", "label": "Default crop length", "defaultValue": false, "description": "Let the scanner backend stop at the detected paper length; pages may come out different lengths." },
+      { "key": "skipBlank", "type": "boolean", "label": "Default remove blank pages", "defaultValue": true, "description": "Remove pages with almost no dark pixels, such as blank backs." },
       { "key": "afterScan", "type": "enum", "label": "After a scan", "options": ["Open in viewer", "Open in PDF Arranger", "Do nothing"], "defaultValue": "Open in viewer", "description": "PDF Arranger lets you delete bleed-through or blank pages before the file is used." },
       { "key": "ocrLanguage", "type": "string", "label": "OCR language (tesseract code, e.g. eng or eng+deu)", "defaultValue": "eng" },
       { "key": "recentCount", "type": "integer", "label": "Recent scans to show", "min": 3, "max": 12, "step": 1, "defaultValue": 6 }

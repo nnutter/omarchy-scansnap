@@ -15,6 +15,7 @@
 #   scansnap -P              machine-readable progress lines (used by the Omarchy plugin)
 #   scansnap -S              let the scanner crop each page to its detected sides
 #   scansnap -L              let the scanner stop at the detected paper length
+#   scansnap -k              keep blank pages (default: remove them)
 #   scansnap -R 6 [-o DIR]   list the 6 newest PDFs in DIR and its subfolders (TSV), with thumbnails
 #
 # Needs: sane (scanimage, fujitsu backend), imagemagick, tesseract, python3.
@@ -36,8 +37,8 @@ list_seconds=${SCANSNAP_LIST_SECONDS:-30}      # -R: the whole listing
 thumb_max_mb=${SCANSNAP_THUMB_MAX_MB:-200}     # -R: larger PDFs get no page count or thumbnail
 
 out_dir=${SCANSNAP_DIR:-$HOME/Documents/ScanSnap}
-source="ADF Duplex" mode=Color res=300 name="" open=0 force_mode="" lang=eng quiet=0 progress=0 recent=0 crop_sides=0 crop_length=0
-while getopts "sgbr:n:o:l:OqPR:SLh" opt; do
+source="ADF Duplex" mode=Color res=300 name="" open=0 force_mode="" lang=eng quiet=0 progress=0 recent=0 crop_sides=0 crop_length=0 skip_blank=1
+while getopts "sgbr:n:o:l:OqPR:SLkh" opt; do
   case $opt in
     s) source="ADF Front" ;;
     g) force_mode=Gray ;;
@@ -52,8 +53,9 @@ while getopts "sgbr:n:o:l:OqPR:SLh" opt; do
     R) recent=$OPTARG ;;
     S) crop_sides=1 ;;
     L) crop_length=1 ;;
+    k) skip_blank=0 ;;
     *)
-      sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0
+      sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0
       ;;
   esac
 done
@@ -278,7 +280,7 @@ mkfifo "$tmp/pages"
 # Each page file is capped at the largest page; the loop below stops the feeder before
 # a page that might not fit in what is left of the budget can start.
 scan_args=(-d "$dev" --source "$source" --mode "$mode" --resolution "$res"
-  --page-width 215.872 --page-height 279.364 --swdespeck=1 --swskip=1)
+  --page-width 215.872 --page-height 279.364 --swdespeck=1)
 if ((crop_sides)); then scan_args+=(--swcrop=yes); fi
 if ((crop_length)); then scan_args+=(--ald=yes); fi
 (ulimit -f "$page_kb" && exec timeout --kill-after=5 "$scan_deadline" scanimage "${scan_args[@]}" \
@@ -323,9 +325,10 @@ magick_capped() {
   run_capped "$half" "$page_seconds" magick -limit memory 1GiB -limit map 2GiB \
     -limit disk "$((half > 1024 ? half / 1024 : 1))MiB" -limit time "$page_seconds" "$@"
 }
-# Deskew by finding the angle that makes the text lines densest in a projection
-# of a small grayscale preview. It searches both axes, so it works before the
-# coarse 90-degree orientation step; standard library Python only.
+# Deskew and measure ink coverage from a small grayscale preview: find the angle
+# that makes the text lines densest in a projection (searching both axes so it
+# works before the coarse 90-degree orientation step), and report the fraction of
+# dark pixels so blank pages can be skipped. Standard library Python only.
 deskew_py=$(cat <<'PY'
 import math
 import sys
@@ -390,14 +393,19 @@ def estimate(path):
     mx = max(2, int(w * 0.04))
     my = max(2, int(h * 0.04))
     pts = []
+    dark = 0
     for y in range(my, h - my):
         row = y * w
         for x in range(mx, w - mx):
-            if pix[row + x] <= th:
+            v = pix[row + x]
+            if v < 180:
+                dark += 1
+            if v <= th:
                 pts.append((x, y))
     inner = max(1, (w - 2 * mx) * (h - 2 * my))
-    if len(pts) < 100 or len(pts) > inner * 0.6:
-        return 0.0
+    ink = dark / float(inner)
+    if len(pts) < 100 or ink < 0.0005 or len(pts) > inner * 0.6:
+        return 0.0, ink
     if len(pts) > 30000:
         pts = pts[::len(pts) // 30000 + 1]
     npts = len(pts)
@@ -430,15 +438,16 @@ def estimate(path):
                 best_s = s
                 best_a = a
     if best_s < baseline * 1.5 or abs(best_a) < 0.25:
-        return 0.0
-    return -best_a
+        return 0.0, ink
+    return -best_a, ink
 
 
-angle = estimate(sys.argv[1])
-print('0' if angle == 0 else f'{angle:.1f}')
+angle, ink = estimate(sys.argv[1])
+print(f"{'0' if angle == 0 else f'{angle:.1f}'} {ink:.6f}")
 PY
 )
 
+kept=0
 for p in "${pages[@]}"; do
   base=${p%.pnm}
   gray_args=()
@@ -462,7 +471,12 @@ for p in "${pages[@]}"; do
     fail "Page clean-up failed or took longer than $page_seconds seconds"
   run_capped "$(room_kb)" "$page_seconds" python3 -c "$deskew_py" "$tmp/small.pgm" >"$tmp/angle" ||
     fail "Page clean-up failed or took longer than $page_seconds seconds"
-  deskew_angle=$(<"$tmp/angle")
+  read -r deskew_angle dark_ratio <"$tmp/angle"
+  # A blank page has under 0.05% dark pixels in the central area.
+  if ((skip_blank)) && awk -v r="${dark_ratio:-1}" 'BEGIN { exit !(r < 0.0005) }'; then
+    rm -f "$p"
+    continue
+  fi
   rotate_args=()
   if [[ $deskew_angle =~ ^-?[0-9]+(\.[0-9]+)?$ ]] && [[ $deskew_angle != 0 && $deskew_angle != 0.0 && $deskew_angle != -0.0 ]]; then
     rotate_args=(-rotate "$deskew_angle")
@@ -507,16 +521,18 @@ for p in "${pages[@]}"; do
       fail "Page clean-up failed or took longer than $page_seconds seconds"
     echo "$base.jpg" >>"$list"
   fi
+  kept=$((kept + 1))
   rm -f "$p" # the raw page is no longer needed; keeps temporary space down
 done
+((kept > 0)) || fail "All pages were blank (turn off Blank to keep them)"
 
 emit "status ocr"
 mkdir -p "$out_dir"
 name=${name:-$(date +%Y_%m_%d_%H_%M_%S)}
 out="$out_dir/${name%.pdf}.pdf"
 [[ -e $out ]] && out="$out_dir/${name%.pdf}-$(date +%H%M%S).pdf"
-say "Running OCR on ${#pages[@]} page(s)..."
-ocr_deadline=$((ocr_page_seconds * ${#pages[@]} + 60))
+say "Running OCR on $kept page(s)..."
+ocr_deadline=$((ocr_page_seconds * kept + 60))
 # Build in the private temp folder, then move into place so folder watchers see one finished file.
 # The page images stay until OCR finishes, so the PDF gets only what is left beside them.
 run_capped "$(room_kb)" "$ocr_deadline" tesseract "$list" "$tmp/out" -l "$lang" --dpi "$res" pdf 2>/dev/null ||
@@ -524,7 +540,7 @@ run_capped "$(room_kb)" "$ocr_deadline" tesseract "$list" "$tmp/out" -l "$lang" 
 chmod 600 "$tmp/out.pdf"
 mv "$tmp/out.pdf" "$out"
 
-emit "saved ${#pages[@]}	$out"
-note "Saved ${#pages[@]} page(s), $(du -h "$out" | cut -f1): $out"
+emit "saved $kept	$out"
+note "Saved $kept page(s), $(du -h "$out" | cut -f1): $out"
 ((open)) && { xdg-open "$out" >/dev/null 2>&1 & }
 exit 0

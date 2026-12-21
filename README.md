@@ -3,7 +3,7 @@
 One-button document scanning from the Omarchy bar for Fujitsu ScanSnap and fi-series
 scanners, with the clean-up ScanSnap Manager does on Windows:
 
-- duplex scanning, with blank backs removed
+- duplex scanning, with blank backs removed (optional, on by default)
 - deskew, despeckle
 - automatic colour: pages without colour are stored as grey
 - auto-rotation of pages fed upside down or sideways
@@ -50,6 +50,7 @@ Removing the plugin leaves your scans and the thumbnail cache (`~/.cache/scansna
 | Default quality | 300 dpi |
 | Default crop sides | Off |
 | Default crop length | Off |
+| Default remove blank pages | On |
 | After a scan | Open in viewer (or PDF Arranger, or nothing) |
 | OCR language | `eng` (any tesseract code, e.g. `eng+deu`) |
 | Recent scans to show | 6 |
@@ -57,7 +58,8 @@ Removing the plugin leaves your scans and the thumbnail cache (`~/.cache/scansna
 Sides, colour, quality and crop chosen in the panel last until the shell restarts; the
 settings are the defaults. The panel's THEN choice (view, arrange or nothing) is saved.
 The Crop toggles let the scanner backend trim page sides or detect the paper length
-independently; with both off, every page keeps the full 8.5" x 11" frame.
+independently, and let the plugin remove pages with almost no dark ink (Blank, on by
+default); with Sides and Length off, every page keeps the full 8.5" x 11" frame.
 
 If the scans folder is on a separate drive whose top folder belongs to root, the
 desktop can't create that drive's Trash folder and the trash button reports an error.
@@ -108,6 +110,7 @@ example from a keybinding:
 scansnap -O                 # scan the feeder, open the PDF
 scansnap -s -g -n receipt   # front only, greyscale, named receipt.pdf
 scansnap -S -L              # let the scanner crop sides / detect length
+scansnap -k                 # keep blank pages (default: remove them)
 scansnap -h                 # all options
 ```
 

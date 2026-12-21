@@ -33,6 +33,7 @@
   "crop": "CROP",
   "cropSides": "Sides",
   "cropLength": "Length",
+  "cropBlank": "Blank",
   "recent": "RECENT SCANS",
   "noScans": "No scans yet in %1",
   "pages": {

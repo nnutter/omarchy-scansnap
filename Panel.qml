@@ -55,13 +55,16 @@ Panel {
   property string resChoice: ""
   property bool cropSidesChoice: false
   property bool cropLengthChoice: false
+  property bool skipBlankChoice: true
   property bool cropSidesChosen: false
   property bool cropLengthChosen: false
+  property bool skipBlankChosen: false
   readonly property string sides: sidesChoice || (String(setting("sides", "Both sides")) === "Front only" ? "front" : "both")
   readonly property string colorMode: colorChoice || ({ "Colour": "color", "Grey": "gray", "Black & white": "bw" })[String(setting("color", "Auto"))] || "auto"
   readonly property string resolution: resChoice || (String(setting("resolution", "300 dpi")).match(/^(150|300|600)/) || ["", "300"])[1]
   readonly property bool cropSides: cropSidesChosen ? cropSidesChoice : setting("cropSides", false) === true
   readonly property bool cropLength: cropLengthChosen ? cropLengthChoice : setting("cropLength", false) === true
+  readonly property bool skipBlank: skipBlankChosen ? skipBlankChoice : setting("skipBlank", true) !== false
   function setCropSides(v) {
     cropSidesChoice = v === true
     cropSidesChosen = true
@@ -69,6 +72,10 @@ Panel {
   function setCropLength(v) {
     cropLengthChoice = v === true
     cropLengthChosen = true
+  }
+  function setSkipBlank(v) {
+    skipBlankChoice = v === true
+    skipBlankChosen = true
   }
 
   // ------------------------------------------------------------ state
@@ -135,6 +142,7 @@ Panel {
     else if (root.colorMode === "bw") a.push("-b")
     if (root.cropSides) a.push("-S")
     if (root.cropLength) a.push("-L")
+    if (!root.skipBlank) a.push("-k")
     return a
   }
 
@@ -488,6 +496,14 @@ Panel {
               selected: root.cropLength
               focusable: true
               onClicked: root.setCropLength(!root.cropLength)
+            }
+            Button {
+              text: strings.t("cropBlank")
+              iconText: root.skipBlank ? "󰄲" : "󰄱"
+              bordered: true
+              selected: root.skipBlank
+              focusable: true
+              onClicked: root.setSkipBlank(!root.skipBlank)
             }
           }
 

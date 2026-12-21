@@ -98,6 +98,7 @@ make_page "$FAKE_PAGES/p001.pnm" ALPHA
 pdf=$(run_scan default)
 grep -q -- '--swcrop=yes' "$FAKE_SCANIMAGE_LOG" && fail "default scan enabled swcrop"
 grep -q -- '--ald=yes' "$FAKE_SCANIMAGE_LOG" && fail "default scan enabled ald"
+grep -q -- '--swskip' "$FAKE_SCANIMAGE_LOG" && fail "default scan left blank removal to the backend"
 [[ $(pdfinfo "$pdf" | sed -n 's/^Pages: *//p') == 1 ]] || fail "default scan page count"
 
 pdf=$(run_scan sides -S)
@@ -122,6 +123,19 @@ mv "$FAKE_PAGES/lineart.pnm" "$FAKE_PAGES/p001.pnm"
 pdf=$(run_scan lineart -b)
 [[ -s $pdf ]] || fail "lineart scan did not produce a PDF"
 [[ $(pdfinfo "$pdf" | sed -n 's/^Pages: *//p') == 1 ]] || fail "lineart scan page count"
+
+# Blank pages are removed by default and kept with -k.
+rm -f "$FAKE_PAGES"/*.pnm
+make_page "$FAKE_PAGES/p001.pnm" ALPHA
+magick -size 1275x1650 xc:white -depth 8 "pnm:$FAKE_PAGES/p002.pnm"
+make_page "$FAKE_PAGES/p003.pnm" CHARLIE
+pdf=$(run_scan blanks)
+[[ $(pdfinfo "$pdf" | sed -n 's/^Pages: *//p') == 2 ]] || fail "blank page was not removed"
+text=$(pdftotext "$pdf" -)
+grep -q "ALPHA" <<<"$text" || fail "page before blank was lost"
+grep -q "CHARLIE" <<<"$text" || fail "page after blank was lost"
+pdf=$(run_scan keep-blanks -k)
+[[ $(pdfinfo "$pdf" | sed -n 's/^Pages: *//p') == 3 ]] || fail "-k did not keep the blank page"
 
 rm -f "$FAKE_PAGES"/*.pnm
 make_page "$FAKE_PAGES/p001.pnm" ALPHA 20
