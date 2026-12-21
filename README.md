@@ -19,7 +19,7 @@ confirmation. Middle-click the bar icon to scan straight away.
 ## Requirements
 
 ```
-sudo pacman -S sane imagemagick tesseract tesseract-data-eng poppler
+sudo pacman -S sane imagemagick tesseract tesseract-data-eng poppler python
 sudo pacman -S pdfarranger   # optional, for the Edit button
 ```
 
@@ -84,7 +84,7 @@ omarchy bar set io.github.tawman.scansnap ocrLanguage eng+deu
   in `~/.cache/scansnap`, also private. Those cache folders must be real folders owned by
   you; a symbolic link or someone else's folder there is refused. Files already in your
   scans folder are left as they are.
-- Every helper (scanner, ImageMagick, tesseract, poppler) runs with a time limit, and
+- Every helper (scanner, ImageMagick, tesseract, Python, poppler) runs with a time limit, and
   **Cancel** stops them all, not just the script; if anything is still running ten
   seconds later it is killed.
 - One scan is limited to 300 pages, 20 minutes in the feeder, 2 minutes of clean-up per

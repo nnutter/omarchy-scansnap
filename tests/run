@@ -115,4 +115,25 @@ grep -q -- '--swcrop=yes' "$FAKE_SCANIMAGE_LOG" || fail "-S -L did not enable sw
 grep -q -- '--ald=yes' "$FAKE_SCANIMAGE_LOG" || fail "-S -L did not enable ald"
 [[ -s $pdf ]] || fail "-S -L scan did not produce a PDF"
 
+# Lineart pages are 1-bit (and capped like real scanimage output), so use a PBM.
+magick "$FAKE_PAGES/p001.pnm" -threshold 50% "pbm:$FAKE_PAGES/lineart.pnm"
+rm -f "$FAKE_PAGES/p001.pnm"
+mv "$FAKE_PAGES/lineart.pnm" "$FAKE_PAGES/p001.pnm"
+pdf=$(run_scan lineart -b)
+[[ -s $pdf ]] || fail "lineart scan did not produce a PDF"
+[[ $(pdfinfo "$pdf" | sed -n 's/^Pages: *//p') == 1 ]] || fail "lineart scan page count"
+
+rm -f "$FAKE_PAGES"/*.pnm
+make_page "$FAKE_PAGES/p001.pnm" ALPHA 20
+make_page "$FAKE_PAGES/p002.pnm" UPSIDE-BRAVO
+
+pdf=$(run_scan skewed)
+[[ $(pdfinfo "$pdf" | sed -n 's/^Pages: *//p') == 2 ]] || fail "skewed scan page count"
+sizes=$(pdfinfo -f 1 -l 2 "$pdf" | sed -n 's/^Page *[0-9]* size: *//p' | sort -u)
+[[ $(printf '%s\n' "$sizes" | wc -l) == 1 ]] || fail "pages differ in size: $sizes"
+[[ $sizes == "612 x 792 pts"* ]] || fail "unexpected page size: $sizes"
+text=$(pdftotext "$pdf" -)
+grep -q "ALPHA" <<<"$text" || fail "skewed page was not deskewed/OCR'd"
+grep -q "BRAVO" <<<"$text" || fail "upside-down page was not rotated/OCR'd"
+
 echo "ok"

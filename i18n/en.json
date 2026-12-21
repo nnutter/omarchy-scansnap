@@ -5,7 +5,7 @@
   "noScanner": "Scanner not found",
   "noScannerHint": "Turn the scanner on (open the lid on a ScanSnap) and check the USB cable.",
   "missingTools": "Missing %1",
-  "missingToolsHint": "Install sane, imagemagick and tesseract, then reopen this panel.",
+  "missingToolsHint": "Install sane, imagemagick, tesseract and python, then reopen this panel.",
   "scanning": "Scanning…",
   "scanningPage": {
     "one": "Scanning · %1 page",

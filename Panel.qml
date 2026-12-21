@@ -247,7 +247,7 @@ Panel {
   // Which required tools are missing, and whether PDF Arranger is available.
   Process {
     id: toolsProc
-    command: ["sh", "-c", "for t in scanimage magick tesseract; do command -v \"$t\" >/dev/null || echo \"missing $t\"; done; command -v pdfarranger >/dev/null && echo has-arranger; true"]
+    command: ["sh", "-c", "for t in scanimage magick tesseract python3; do command -v \"$t\" >/dev/null || echo \"missing $t\"; done; command -v pdfarranger >/dev/null && echo has-arranger; true"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
