@@ -331,9 +331,11 @@ magick_capped() {
     -limit disk "$((half > 1024 ? half / 1024 : 1))MiB" -limit time "$page_seconds" "$@"
 }
 # Deskew and measure ink coverage from a small grayscale preview: find the angle
-# that makes the text lines densest in a projection (searching both axes so it
-# works before the coarse 90-degree orientation step), and report the fraction of
-# dark pixels so blank pages can be skipped. Standard library Python only.
+# that makes the text lines densest in a projection, scored in narrow strips so
+# staggered blocks of lines do not tilt a short page (searching both axes so it
+# works before the coarse 90-degree orientation step). Also report the text-line
+# axis and the fraction of dark pixels so blank pages can be skipped. Standard
+# library Python only.
 deskew_py=$(cat <<'PY'
 import math
 import sys
@@ -410,11 +412,11 @@ def estimate(path):
     inner = max(1, (w - 2 * mx) * (h - 2 * my))
     ink = dark / float(inner)
     if len(pts) < 100 or ink < 0.0005 or len(pts) > inner * 0.6:
-        return 0.0, ink
+        return 0.0, ink, ''
     if len(pts) > 30000:
         pts = pts[::len(pts) // 30000 + 1]
     npts = len(pts)
-    baseline = npts / float(max(w, h))
+    strips = 4
 
     def score(deg, axis):
         a = math.radians(deg)
@@ -422,8 +424,13 @@ def estimate(path):
         sa = math.sin(a)
         bins = {}
         for x, y in pts:
-            c = x * ca + y * sa if axis == 'col' else -x * sa + y * ca
-            k = int(math.floor(c))
+            if axis == 'col':
+                c = x * ca + y * sa
+                strip = int(y * strips / float(h))
+            else:
+                c = -x * sa + y * ca
+                strip = int(x * strips / float(w))
+            k = (strip, int(math.floor(c)))
             bins[k] = bins.get(k, 0) + 1
         return sum(v * v for v in bins.values()) / float(npts)
 
@@ -442,13 +449,19 @@ def estimate(path):
             if s > best_s:
                 best_s = s
                 best_a = a
-    if best_s < baseline * 1.5 or abs(best_a) < 0.25:
-        return 0.0, ink
-    return -best_a, ink
+    # Score each projection against the noise of its own span, and require a
+    # clear gain over straight text. Narrow strips keep separate blocks of
+    # staggered lines (for example on a short cropped page) from aligning.
+    span = h if axis == 'row' else w
+    baseline = 1.0 + (npts - 1.0) / float(strips * span)
+    if (best_s < baseline * 1.5 or abs(best_a) < 0.25
+            or best_s < score(0.0, axis) * 1.03):
+        return 0.0, ink, axis
+    return -best_a, ink, axis
 
 
-angle, ink = estimate(sys.argv[1])
-print(f"{'0' if angle == 0 else f'{angle:.1f}'} {ink:.6f}")
+angle, ink, axis = estimate(sys.argv[1])
+print(f"{'0' if angle == 0 else f'{angle:.1f}'} {ink:.6f} {axis}")
 PY
 )
 
@@ -476,7 +489,7 @@ for p in "${pages[@]}"; do
     fail "Page clean-up failed or took longer than $page_seconds seconds"
   run_capped "$(room_kb)" "$page_seconds" python3 -c "$deskew_py" "$tmp/small.pgm" >"$tmp/angle" ||
     fail "Page clean-up failed or took longer than $page_seconds seconds"
-  read -r deskew_angle dark_ratio <"$tmp/angle"
+  read -r deskew_angle dark_ratio orient_axis <"$tmp/angle"
   # A blank page has under 0.05% dark pixels in the central area.
   if ((skip_blank)) && awk -v r="${dark_ratio:-1}" 'BEGIN { exit !(r < 0.0005) }'; then
     rm -f "$p"
@@ -498,6 +511,15 @@ for p in "${pages[@]}"; do
   conf=$(sed -n 's/^Orientation confidence: //p' "$tmp/orient.txt")
   [[ $rot =~ ^(0|90|180|270)$ ]] || rot=0
   if [[ $rot != 0 ]] && ! awk -v c="${conf:-0}" 'BEGIN { exit !(c >= 3) }'; then
+    rot=0
+  fi
+  # Tesseract can be overconfident on short cropped-length pages. The text-line
+  # axis from the deskew step is an independent check, so reject a coarse
+  # rotation that disagrees with it.
+  if [[ $rot == 90 || $rot == 270 ]] && [[ $orient_axis == row ]]; then
+    rot=0
+  fi
+  if [[ $rot == 180 ]] && [[ $orient_axis == col ]]; then
     rot=0
   fi
 

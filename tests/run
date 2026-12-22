@@ -169,4 +169,19 @@ text=$(pdftotext "$pdf" -)
 grep -q "ALPHA" <<<"$text" || fail "skewed page was not deskewed/OCR'd"
 grep -q "BRAVO" <<<"$text" || fail "upside-down page was not rotated/OCR'd"
 
+# A short cropped-length page with staggered text blocks must not be tilted.
+rm -f "$FAKE_PAGES"/*.pnm
+magick -size 1275x300 xc:white -font "$font" -fill black -pointsize 30 -gravity northwest \
+  -annotate +40+30 "INVOICE NUMBER 12345" \
+  -annotate +700+90 "DATE JANUARY 2025" \
+  -annotate +40+150 "BILL TO JOHN DOE" \
+  -annotate +700+210 "TOTAL AMOUNT 123.45" "pnm:$FAKE_PAGES/p001.pnm"
+pdf=$(run_scan crop-length -L)
+bbox=$(pdftotext -bbox "$pdf" -)
+y_left=$(sed -n 's/.*yMin="\([^"]*\)"[^>]*>INVOICE<.*/\1/p' <<<"$bbox")
+y_right=$(sed -n 's/.*yMin="\([^"]*\)"[^>]*>12345<.*/\1/p' <<<"$bbox")
+[[ -n $y_left && -n $y_right ]] || fail "crop-length page text was not OCR'd"
+awk -v a="$y_left" -v b="$y_right" 'BEGIN { d = a - b; if (d < 0) d = -d; exit !(d < 4) }' ||
+  fail "crop-length page was tilted: INVOICE y=$y_left, 12345 y=$y_right"
+
 echo "ok"
