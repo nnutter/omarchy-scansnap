@@ -8,6 +8,7 @@
 #   scansnap -1              scan the front side and save each page as its own PDF
 #   scansnap -g | -b         greyscale | black & white   (default: colour, auto grey)
 #   scansnap -r 600          resolution in dpi (default 300)
+#   scansnap -p legal        paper size: letter (default) or legal
 #   scansnap -n invoice-123  file name (default YYYY_MM_DD_HH_MM_SS, like ScanSnap Manager)
 #   scansnap -o DIR          output folder (default $SCANSNAP_DIR or ~/Documents/ScanSnap)
 #   scansnap -l LANG         OCR language(s) for tesseract, e.g. eng or eng+deu (default eng)
@@ -38,8 +39,8 @@ list_seconds=${SCANSNAP_LIST_SECONDS:-30}      # -R: the whole listing
 thumb_max_mb=${SCANSNAP_THUMB_MAX_MB:-200}     # -R: larger PDFs get no page count or thumbnail
 
 out_dir=${SCANSNAP_DIR:-$HOME/Documents/ScanSnap}
-source="ADF Duplex" mode=Color res=300 name="" open=0 force_mode="" lang=eng quiet=0 progress=0 recent=0 crop_sides=0 crop_length=0 skip_blank=1 singles=0
-while getopts "1sgbr:n:o:l:OqPR:SLkh" opt; do
+source="ADF Duplex" mode=Color res=300 name="" open=0 force_mode="" lang=eng quiet=0 progress=0 recent=0 crop_sides=0 crop_length=0 skip_blank=1 singles=0 paper=letter
+while getopts "1sgbr:n:o:l:p:OqPR:SLkh" opt; do
   case $opt in
     s) source="ADF Front" ;;
     1)
@@ -49,6 +50,7 @@ while getopts "1sgbr:n:o:l:OqPR:SLkh" opt; do
     g) force_mode=Gray ;;
     b) force_mode=Lineart ;;
     r) res=$OPTARG ;;
+    p) paper=$OPTARG ;;
     n) name=$OPTARG ;;
     o) out_dir=$OPTARG ;;
     l) lang=$OPTARG ;;
@@ -60,7 +62,7 @@ while getopts "1sgbr:n:o:l:OqPR:SLkh" opt; do
     L) crop_length=1 ;;
     k) skip_blank=0 ;;
     *)
-      sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0
+      sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0
       ;;
   esac
 done
@@ -184,6 +186,20 @@ fi
 [[ $lang =~ ^[a-z_]{3,8}(\+[a-z_]{3,8})*$ ]] || {
   echo "invalid OCR language: $lang" >&2; exit 2
 }
+case $paper in
+  letter)
+    paper_h_in=11
+    paper_h_mm=279.364
+    ;;
+  legal)
+    paper_h_in=14
+    paper_h_mm=355.6
+    ;;
+  *)
+    echo "paper size must be letter or legal" >&2
+    exit 2
+    ;;
+esac
 [[ $name == */* ]] && {
   echo "file name must not contain /" >&2; exit 2
 }
@@ -232,10 +248,10 @@ room_kb() { echo $((budget_mb * 1024 - $(du -sk "$tmp" 2>/dev/null | cut -f1)));
 # file can't take more than the job has left. As a backstop, nothing exceeds the budget.
 ulimit -f $((budget_mb * 1024))
 
-# The scanner is held to a letter-size page (its default), so the largest page it can
-# send is known: an uncompressed PNM of 8.5 x 11 in at this resolution and mode.
+# The scanner is held to the selected paper size, so the largest page it can
+# send is known: an uncompressed PNM of 8.5 x 11 or 8.5 x 14 in at this resolution.
 page_w=$(((res * 17 + 1) / 2))
-page_h=$((res * 11))
+page_h=$((res * paper_h_in))
 case $mode in Color) bits=24 ;; Gray) bits=8 ;; *) bits=1 ;; esac
 page_kb=$(((page_w + 1) * (page_h + 1) * bits / 8 / 1024 + 64))
 ((page_kb <= budget_mb * 1024)) || {
@@ -285,7 +301,7 @@ mkfifo "$tmp/pages"
 # Each page file is capped at the largest page; the loop below stops the feeder before
 # a page that might not fit in what is left of the budget can start.
 scan_args=(-d "$dev" --source "$source" --mode "$mode" --resolution "$res"
-  --page-width 215.872 --page-height 279.364 --swdespeck=1)
+  --page-width 215.872 --page-height "$paper_h_mm" --swdespeck=1)
 if ((crop_sides)); then scan_args+=(--swcrop=yes); fi
 if ((crop_length)); then scan_args+=(--ald=yes); fi
 (ulimit -f "$page_kb" && exec timeout --kill-after=5 "$scan_deadline" scanimage "${scan_args[@]}" \

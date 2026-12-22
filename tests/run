@@ -99,6 +99,7 @@ pdf=$(run_scan default)
 grep -q -- '--swcrop=yes' "$FAKE_SCANIMAGE_LOG" && fail "default scan enabled swcrop"
 grep -q -- '--ald=yes' "$FAKE_SCANIMAGE_LOG" && fail "default scan enabled ald"
 grep -q -- '--swskip' "$FAKE_SCANIMAGE_LOG" && fail "default scan left blank removal to the backend"
+grep -q -- '--page-height 279.364' "$FAKE_SCANIMAGE_LOG" || fail "default scan did not use US Letter height"
 [[ $(pdfinfo "$pdf" | sed -n 's/^Pages: *//p') == 1 ]] || fail "default scan page count"
 
 pdf=$(run_scan sides -S)
@@ -123,6 +124,20 @@ mv "$FAKE_PAGES/lineart.pnm" "$FAKE_PAGES/p001.pnm"
 pdf=$(run_scan lineart -b)
 [[ -s $pdf ]] || fail "lineart scan did not produce a PDF"
 [[ $(pdfinfo "$pdf" | sed -n 's/^Pages: *//p') == 1 ]] || fail "lineart scan page count"
+
+# US Legal scans use the taller page height and keep the full Legal frame.
+rm -f "$FAKE_PAGES"/*.pnm
+magick -size 1275x2100 xc:white -font "$font" -fill black -pointsize 34 -gravity north \
+  -annotate +0+400 "LEGAL DOCUMENT" \
+  -annotate +0+460 "The quick brown fox jumps over the lazy dog." \
+  "pnm:$FAKE_PAGES/p001.pnm"
+pdf=$(run_scan legal -p legal)
+grep -q -- '--page-height 355.6' "$FAKE_SCANIMAGE_LOG" || fail "-p legal did not use US Legal height"
+[[ $(pdfinfo "$pdf" | sed -n 's/^Pages: *//p') == 1 ]] || fail "legal scan page count"
+size=$(pdfinfo "$pdf" | sed -n 's/^Page size: *//p')
+[[ $size == "612 x 1008 pts"* ]] || fail "unexpected legal page size: $size"
+text=$(pdftotext "$pdf" -)
+grep -q "LEGAL" <<<"$text" || fail "legal page was not OCR'd"
 
 # Blank pages are removed by default and kept with -k.
 rm -f "$FAKE_PAGES"/*.pnm

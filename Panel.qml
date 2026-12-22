@@ -50,6 +50,7 @@ Panel {
   }
 
   // Panel choices start from the settings and last for the session.
+  property string paperChoice: ""
   property string sidesChoice: ""
   property string colorChoice: ""
   property string resChoice: ""
@@ -59,6 +60,7 @@ Panel {
   property bool cropSidesChosen: false
   property bool cropLengthChosen: false
   property bool skipBlankChosen: false
+  readonly property string paperSize: paperChoice || ({ "US Legal": "legal" })[String(setting("paperSize", "US Letter"))] || "letter"
   readonly property string sides: sidesChoice || ({ "Front only": "front", "Singles": "singles" })[String(setting("sides", "Both sides"))] || "both"
   readonly property string colorMode: colorChoice || ({ "Colour": "color", "Grey": "gray", "Black & white": "bw" })[String(setting("color", "Auto"))] || "auto"
   readonly property string resolution: resChoice || (String(setting("resolution", "300 dpi")).match(/^(150|300|600)/) || ["", "300"])[1]
@@ -138,7 +140,7 @@ Panel {
   function refreshRecent() { if (!recentProc.running) recentProc.running = true }
 
   function scanArgs() {
-    var a = ["bash", root.script, "-P", "-o", root.outputDir, "-r", root.resolution, "-l", root.ocrLanguage]
+    var a = ["bash", root.script, "-P", "-o", root.outputDir, "-r", root.resolution, "-p", root.paperSize, "-l", root.ocrLanguage]
     if (root.sides === "singles") a.push("-1")
     else if (root.sides === "front") a.push("-s")
     if (root.colorMode === "gray") a.push("-g")
@@ -470,6 +472,14 @@ Panel {
           rowSpacing: Style.space(10)
           enabled: !root.busy
           opacity: enabled ? 1 : 0.5
+
+          Section { text: strings.t("paper"); height: paperGroup.height; verticalAlignment: Text.AlignVCenter }
+          ButtonGroup {
+            id: paperGroup
+            options: [{ value: "letter", label: strings.t("paperLetter") }, { value: "legal", label: strings.t("paperLegal") }]
+            value: root.paperSize
+            onChanged: function(v) { root.paperChoice = v }
+          }
 
           Section { text: strings.t("sides"); height: sidesGroup.height; verticalAlignment: Text.AlignVCenter }
           ButtonGroup {

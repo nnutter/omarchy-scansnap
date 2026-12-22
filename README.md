@@ -45,6 +45,7 @@ Removing the plugin leaves your scans and the thumbnail cache (`~/.cache/scansna
 | Setting | Default |
 |---|---|
 | Save scans to | `~/Documents/ScanSnap` |
+| Default paper size | US Letter |
 | Default sides | Both sides |
 | Default colour | Auto |
 | Default quality | 300 dpi |
@@ -55,11 +56,12 @@ Removing the plugin leaves your scans and the thumbnail cache (`~/.cache/scansna
 | OCR language | `eng` (any tesseract code, e.g. `eng+deu`) |
 | Recent scans to show | 6 |
 
-Sides, colour, quality and crop chosen in the panel last until the shell restarts; the
-settings are the defaults. The panel's THEN choice (view, arrange or nothing) is saved.
-The Crop toggles let the scanner backend trim page sides or detect the paper length
-independently, and let the plugin remove pages with almost no dark ink (Blank, on by
-default); with Sides and Length off, every page keeps the full 8.5" x 11" frame.
+Paper, sides, colour, quality and crop chosen in the panel last until the shell restarts;
+the settings are the defaults. The panel's THEN choice (view, arrange or nothing) is saved.
+Paper size is US Letter (8.5" x 11") or US Legal (8.5" x 14"). The Crop toggles let the
+scanner backend trim page sides or detect the paper length independently, and let the
+plugin remove pages with almost no dark ink (Blank, on by default); with Sides and
+Length off, every page keeps the full selected paper-size frame.
 Singles scans the front side only and saves each page as its own PDF, numbered from
 `-001` after the scan name (for example `2025_06_01_12_30_00-001.pdf`). With several
 Singles PDFs, THEN opens the scans folder instead of every file.
@@ -111,6 +113,7 @@ example from a keybinding:
 
 ```
 scansnap -O                 # scan the feeder, open the PDF
+scansnap -p legal           # US Legal paper (default: US Letter)
 scansnap -s -g -n receipt   # front only, greyscale, named receipt.pdf
 scansnap -1 -n doc          # front only, one single-page PDF per sheet
 scansnap -S -L              # let the scanner crop sides / detect length

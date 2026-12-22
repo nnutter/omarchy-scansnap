@@ -5,7 +5,7 @@
   "version": "1.0.2",
   "author": "Todd A. Wood",
   "license": "MIT",
-  "description": "One-button document scanning for Fujitsu ScanSnap and fi-series scanners: duplex, deskew, optional crop, blank-page removal, auto colour, auto-rotate and searchable PDFs (OCR), with your recent scans a click away.",
+  "description": "One-button document scanning for Fujitsu ScanSnap and fi-series scanners: duplex, deskew, optional crop, blank-page removal, auto colour, auto-rotate and searchable PDFs (OCR), with US Letter and US Legal paper sizes and your recent scans a click away.",
   "kinds": ["bar-widget"],
   "entryPoints": { "barWidget": "BarWidget.qml" },
   "barWidget": {
@@ -17,6 +17,7 @@
     "defaultSection": "right",
     "defaults": {
       "outputDir": "~/Documents/ScanSnap",
+      "paperSize": "US Letter",
       "sides": "Both sides",
       "color": "Auto",
       "resolution": "300 dpi",
@@ -29,6 +30,7 @@
     },
     "schema": [
       { "key": "outputDir", "type": "path", "label": "Save scans to", "defaultValue": "~/Documents/ScanSnap" },
+      { "key": "paperSize", "type": "enum", "label": "Default paper size", "options": ["US Letter", "US Legal"], "defaultValue": "US Letter", "description": "US Letter is 8.5 x 11 in; US Legal is 8.5 x 14 in." },
       { "key": "sides", "type": "enum", "label": "Default sides", "options": ["Both sides", "Front only", "Singles"], "defaultValue": "Both sides", "description": "Singles scans the front side and saves each page as its own PDF." },
       { "key": "color", "type": "enum", "label": "Default colour", "options": ["Auto", "Colour", "Grey", "Black & white"], "defaultValue": "Auto", "description": "Auto scans in colour and stores pages without colour as grey, like ScanSnap's automatic colour detection." },
       { "key": "resolution", "type": "enum", "label": "Default quality", "options": ["150 dpi", "300 dpi", "600 dpi"], "defaultValue": "300 dpi" },
