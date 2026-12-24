@@ -8,7 +8,8 @@ scanners, with the clean-up ScanSnap Manager does on Windows:
 - automatic colour: pages without colour are stored as grey
 - auto-rotation of pages fed upside down or sideways
 - one searchable PDF per batch (OCR with tesseract), named like ScanSnap Manager
-  (`YYYY_MM_DD_HH_MM_SS.pdf`), or one single-page PDF per sheet in Singles mode
+  (`YYYY_MM_DD_HH_MM_SS.pdf`), one single-page PDF per page in Singles mode, or one PDF
+  per double-sided sheet in Doubles mode
 
 The panel has a **Scan** button with sides, colour, quality and crop choices, and your
 most recent scans with thumbnails: click one to open it, or edit its pages in
@@ -63,8 +64,10 @@ scanner backend trim page sides or detect the paper length independently, and le
 plugin remove pages with almost no dark ink (Blank, on by default); with Sides and
 Length off, every page keeps the full selected paper-size frame.
 Singles scans the front side only and saves each page as its own PDF, numbered from
-`-001` after the scan name (for example `2025_06_01_12_30_00-001.pdf`). With several
-Singles PDFs, THEN opens the scans folder instead of every file.
+`-001` after the scan name (for example `2025_06_01_12_30_00-001.pdf`). Doubles scans
+both sides and saves each sheet's two sides together in its own numbered PDF; a blank
+back removed by Blank leaves a one-page PDF. With several Singles or Doubles PDFs,
+THEN opens the scans folder instead of every file.
 
 If the scans folder is on a separate drive whose top folder belongs to root, the
 desktop can't create that drive's Trash folder and the trash button reports an error.
@@ -116,6 +119,7 @@ scansnap -O                 # scan the feeder, open the PDF
 scansnap -p legal           # US Legal paper (default: US Letter)
 scansnap -s -g -n receipt   # front only, greyscale, named receipt.pdf
 scansnap -1 -n doc          # front only, one single-page PDF per sheet
+scansnap -2 -n doc          # both sides, one PDF per sheet
 scansnap -S -L              # let the scanner crop sides / detect length
 scansnap -k                 # keep blank pages (default: remove them)
 scansnap -h                 # all options

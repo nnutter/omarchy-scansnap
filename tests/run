@@ -171,6 +171,28 @@ for marker in ALPHA BRAVO CHARLIE; do
   grep -q "$marker" <<<"$text" || fail "singles: $pdf has the wrong page"
 done
 
+# Doubles scans both sides and saves one PDF per sheet, keeping each side together.
+rm -f "$FAKE_PAGES"/*.pnm
+make_page "$FAKE_PAGES/p001.pnm" ALPHA
+magick -size 1275x1650 xc:white -depth 8 "pnm:$FAKE_PAGES/p002.pnm"
+make_page "$FAKE_PAGES/p003.pnm" CHARLIE
+make_page "$FAKE_PAGES/p004.pnm" DELTA
+: >"$FAKE_SCANIMAGE_LOG"
+bash "$repo/scansnap" -q -r 150 -o "$tmp/out" -n doubles -2 >/dev/null
+[[ ! -e "$tmp/out/doubles.pdf" ]] || fail "doubles also wrote a combined PDF"
+grep -q -- '--source ADF Duplex' "$FAKE_SCANIMAGE_LOG" || fail "doubles did not scan both sides"
+pdf1="$tmp/out/doubles-001.pdf"
+pdf2="$tmp/out/doubles-002.pdf"
+[[ -s $pdf1 && -s $pdf2 ]] || fail "doubles: missing numbered PDFs"
+[[ $(pdfinfo "$pdf1" | sed -n 's/^Pages: *//p') == 1 ]] || fail "doubles: blank back was not removed"
+[[ $(pdfinfo "$pdf2" | sed -n 's/^Pages: *//p') == 2 ]] || fail "doubles: sheet was not two pages"
+text=$(pdftotext "$pdf1" -)
+grep -q "ALPHA" <<<"$text" || fail "doubles: sheet 1 lost its front"
+text=$(pdftotext -f 1 -l 1 "$pdf2" -)
+grep -q "CHARLIE" <<<"$text" || fail "doubles: sheet 2 front is wrong"
+text=$(pdftotext -f 2 -l 2 "$pdf2" -)
+grep -q "DELTA" <<<"$text" || fail "doubles: sheet 2 back is wrong"
+
 rm -f "$FAKE_PAGES"/*.pnm
 make_page "$FAKE_PAGES/p001.pnm" ALPHA 20
 make_page "$FAKE_PAGES/p002.pnm" UPSIDE-BRAVO

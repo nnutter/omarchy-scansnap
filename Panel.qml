@@ -61,7 +61,8 @@ Panel {
   property bool cropLengthChosen: false
   property bool skipBlankChosen: false
   readonly property string paperSize: paperChoice || ({ "US Legal": "legal" })[String(setting("paperSize", "US Letter"))] || "letter"
-  readonly property string sides: sidesChoice || ({ "Both": "both", "Both sides": "both", "Front": "front", "Front only": "front", "Singles": "singles" })[String(setting("sides", "Both"))] || "both"
+  readonly property string sides: sidesChoice || ({ "Both": "both", "Both sides": "both", "Front": "front", "Front only": "front", "Singles": "singles", "Doubles": "doubles" })[String(setting("sides", "Both"))] || "both"
+  readonly property bool splitPdfs: root.sides === "singles" || root.sides === "doubles"
   readonly property string colorMode: colorChoice || ({ "Colour": "color", "Grey": "gray", "Black & white": "bw" })[String(setting("color", "Auto"))] || "auto"
   readonly property string resolution: resChoice || (String(setting("resolution", "300 dpi")).match(/^(150|300|600)/) || ["", "300"])[1]
   readonly property bool cropSides: cropSidesChosen ? cropSidesChoice : setting("cropSides", false) === true
@@ -142,6 +143,7 @@ Panel {
   function scanArgs() {
     var a = ["bash", root.script, "-P", "-o", root.outputDir, "-r", root.resolution, "-p", root.paperSize, "-l", root.ocrLanguage]
     if (root.sides === "singles") a.push("-1")
+    else if (root.sides === "doubles") a.push("-2")
     else if (root.sides === "front") a.push("-s")
     if (root.colorMode === "gray") a.push("-g")
     else if (root.colorMode === "bw") a.push("-b")
@@ -195,7 +197,7 @@ Panel {
       var pages = parseInt(rest.slice(0, tab), 10)
       var path = rest.slice(tab + 1)
       if (tab > 0 && path.indexOf(root.outputDir + "/") === 0) {
-        if (root.sides === "singles") {
+        if (root.splitPdfs) {
           savedPages += isFinite(pages) ? pages : 1
           pageCount = savedPages
         } else {
@@ -204,7 +206,7 @@ Panel {
         lastSaved = path
         if (savedPaths.indexOf(path) === -1) savedPaths = savedPaths.concat([path])
         phase = "saved"; phaseMs = Date.now()
-        if (root.sides !== "singles") afterSaved(path)
+        if (!root.splitPdfs) afterSaved(path)
       }
     } else if (line.indexOf("@error ") === 0) {
       var msg = plain(line.slice(7))
@@ -219,7 +221,7 @@ Panel {
     else if (root.afterScan !== "none") Quickshell.execDetached(["xdg-open", path])
   }
 
-  function afterSinglesScan() {
+  function afterSplitScan() {
     if (savedPaths.length === 0) return
     refreshRecent()
     if (root.afterScan === "none") return
@@ -320,7 +322,7 @@ Panel {
         if (root.phase === "error" && root.message === "") root.message = strings.t("failed")
         root.phaseMs = Date.now()
       }
-      if (code === 0 && root.phase === "saved" && root.sides === "singles") root.afterSinglesScan()
+      if (code === 0 && root.phase === "saved" && root.splitPdfs) root.afterSplitScan()
       if (root.phase === "error" && !root.opened)
         Quickshell.execDetached(["notify-send", "-a", "ScanSnap", "ScanSnap", root.plain(root.message)])
       if (root.phase === "error") root.checkScanner()
@@ -485,7 +487,7 @@ Panel {
           ButtonGroup {
             id: sidesGroup
             options: [{ value: "both", label: strings.t("bothSides") }, { value: "front", label: strings.t("frontOnly") },
-                      { value: "singles", label: strings.t("singles") }]
+                      { value: "singles", label: strings.t("singles") }, { value: "doubles", label: strings.t("doubles") }]
             value: root.sides
             onChanged: function(v) { root.sidesChoice = v }
           }

@@ -31,7 +31,7 @@
     "schema": [
       { "key": "outputDir", "type": "path", "label": "Save scans to", "defaultValue": "~/Documents/ScanSnap" },
       { "key": "paperSize", "type": "enum", "label": "Default paper size", "options": ["US Letter", "US Legal"], "defaultValue": "US Letter", "description": "US Letter is 8.5 x 11 in; US Legal is 8.5 x 14 in." },
-      { "key": "sides", "type": "enum", "label": "Default sides", "options": ["Both", "Front", "Singles"], "defaultValue": "Both", "description": "Singles scans the front side and saves each page as its own PDF." },
+      { "key": "sides", "type": "enum", "label": "Default sides", "options": ["Both", "Front", "Singles", "Doubles"], "defaultValue": "Both", "description": "Singles scans the front side and saves each page as its own PDF; Doubles scans both sides and saves each sheet as its own PDF." },
       { "key": "color", "type": "enum", "label": "Default colour", "options": ["Auto", "Colour", "Grey", "Black & white"], "defaultValue": "Auto", "description": "Auto scans in colour and stores pages without colour as grey, like ScanSnap's automatic colour detection." },
       { "key": "resolution", "type": "enum", "label": "Default quality", "options": ["150 dpi", "300 dpi", "600 dpi"], "defaultValue": "300 dpi" },
       { "key": "cropSides", "type": "boolean", "label": "Default crop sides", "defaultValue": false, "description": "Let the scanner backend trim each page to its detected sides; pages may come out different sizes." },

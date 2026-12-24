@@ -6,6 +6,7 @@
 #   scansnap                 scan the feeder into one searchable PDF
 #   scansnap -s              simplex (front side only)
 #   scansnap -1              scan the front side and save each page as its own PDF
+#   scansnap -2              scan both sides and save each sheet as its own PDF
 #   scansnap -g | -b         greyscale | black & white   (default: colour, auto grey)
 #   scansnap -r 600          resolution in dpi (default 300)
 #   scansnap -p legal        paper size: letter (default) or legal
@@ -39,13 +40,17 @@ list_seconds=${SCANSNAP_LIST_SECONDS:-30}      # -R: the whole listing
 thumb_max_mb=${SCANSNAP_THUMB_MAX_MB:-200}     # -R: larger PDFs get no page count or thumbnail
 
 out_dir=${SCANSNAP_DIR:-$HOME/Documents/ScanSnap}
-source="ADF Duplex" mode=Color res=300 name="" open=0 force_mode="" lang=eng quiet=0 progress=0 recent=0 crop_sides=0 crop_length=0 skip_blank=1 singles=0 paper=letter
-while getopts "1sgbr:n:o:l:p:OqPR:SLkh" opt; do
+source="ADF Duplex" mode=Color res=300 name="" open=0 force_mode="" lang=eng quiet=0 progress=0 recent=0 crop_sides=0 crop_length=0 skip_blank=1 singles=0 doubles=0 paper=letter
+while getopts "12sgbr:n:o:l:p:OqPR:SLkh" opt; do
   case $opt in
     s) source="ADF Front" ;;
     1)
-      singles=1
+      singles=1 doubles=0
       source="ADF Front"
+      ;;
+    2)
+      doubles=1 singles=0
+      source="ADF Duplex"
       ;;
     g) force_mode=Gray ;;
     b) force_mode=Lineart ;;
@@ -62,7 +67,7 @@ while getopts "1sgbr:n:o:l:p:OqPR:SLkh" opt; do
     L) crop_length=1 ;;
     k) skip_blank=0 ;;
     *)
-      sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0
+      sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0
       ;;
   esac
 done
@@ -530,7 +535,9 @@ PY
 )
 
 kept=0
+page_no=0
 for p in "${pages[@]}"; do
+  page_no=$((page_no + 1))
   base=${p%.pnm}
   gray_args=()
   if [[ $mode == Color && -z $force_mode ]]; then
@@ -603,14 +610,19 @@ for p in "${pages[@]}"; do
   magick_args+=(-gravity center -extent "${tw}x${th}")
 
   if [[ $mode == Lineart ]]; then
-    magick_capped "${magick_args[@]}" "$base.png" ||
+    page_out="$base.png"
+    magick_capped "${magick_args[@]}" "$page_out" ||
       fail "Page clean-up failed or took longer than $page_seconds seconds"
-    echo "$base.png" >>"$list"
   else
+    page_out="$base.jpg"
     magick_capped "${magick_args[@]}" -quality 82 -sampling-factor 4:2:0 \
-      -density "$res" -units PixelsPerInch "$base.jpg" ||
+      -density "$res" -units PixelsPerInch "$page_out" ||
       fail "Page clean-up failed or took longer than $page_seconds seconds"
-    echo "$base.jpg" >>"$list"
+  fi
+  printf '%s\n' "$page_out" >>"$list"
+  if ((doubles)); then
+    sheet=$(printf '%04d' $(((page_no + 1) / 2)))
+    printf '%s\n' "$page_out" >>"$tmp/sheet-$sheet.txt"
   fi
   kept=$((kept + 1))
   rm -f "$p" # the raw page is no longer needed; keeps temporary space down
@@ -622,22 +634,40 @@ mkdir -p "$out_dir"
 name=${name:-$(date +%Y_%m_%d_%H_%M_%S)}
 say "Running OCR on $kept page(s)..."
 ocr_deadline=$((ocr_page_seconds * kept + 60))
-if ((singles)); then
+if ((singles || doubles)); then
   base=${name%.pdf}
-  # OCR each page separately, keeping the PDFs in the private temp folder until every
-  # page has succeeded so a failure never leaves part of a batch behind.
+  # Group each page (Singles) or each sheet's sides (Doubles) into its own PDF,
+  # keeping the PDFs in the private temp folder until every one has succeeded so
+  # a failure never leaves part of a batch behind.
+  doc_lists=()
+  if ((singles)); then
+    n=0
+    while IFS= read -r page; do
+      n=$((n + 1))
+      doc="$tmp/doc-$(printf '%04d' "$n")"
+      printf '%s\n' "$page" >"$doc"
+      doc_lists+=("$doc")
+    done <"$list"
+  else
+    for doc in "$tmp"/sheet-*.txt; do
+      if [[ -s $doc ]]; then
+        doc_lists+=("$doc")
+      fi
+    done
+  fi
   ocr_start=$SECONDS
   n=0
-  while IFS= read -r page; do
+  for doc in "${doc_lists[@]}"; do
     n=$((n + 1))
     left=$((ocr_deadline - (SECONDS - ocr_start)))
     ((left > 0)) || fail "OCR failed or took longer than $ocr_deadline seconds (is tesseract-data-${lang%%+*} installed?)"
-    run_capped "$(room_kb)" "$left" tesseract "$page" "$tmp/ocr-$n" -l "$lang" --dpi "$res" pdf 2>/dev/null ||
+    run_capped "$(room_kb)" "$left" tesseract "$doc" "$tmp/ocr-$n" -l "$lang" --dpi "$res" pdf 2>/dev/null ||
       fail "OCR failed or took longer than $ocr_deadline seconds (is tesseract-data-${lang%%+*} installed?)"
-    rm -f "$page"
-  done <"$list"
+    while IFS= read -r page; do rm -f "$page"; done <"$doc"
+  done
   outs=()
-  for ((n = 1; n <= kept; n++)); do
+  out_pages=()
+  for ((n = 1; n <= ${#doc_lists[@]}; n++)); do
     out="$out_dir/${base}-$(printf '%03d' "$n").pdf"
     if [[ -e $out || -L $out ]]; then
       out="$out_dir/${base}-$(printf '%03d' "$n")-$(date +%H%M%S).pdf"
@@ -650,13 +680,18 @@ if ((singles)); then
     chmod 600 "$tmp/ocr-$n.pdf"
     mv "$tmp/ocr-$n.pdf" "$out"
     outs+=("$out")
+    out_pages+=("$(wc -l <"${doc_lists[$((n - 1))]}" | tr -d ' ')")
   done
-  for out in "${outs[@]}"; do
-    emit "saved 1	$out"
+  for i in "${!outs[@]}"; do
+    emit "saved ${out_pages[$i]}	${outs[$i]}"
   done
-  note "Saved $kept single-page PDF(s): $out_dir"
+  if ((singles)); then
+    note "Saved $kept single-page PDF(s): $out_dir"
+  else
+    note "Saved $kept page(s) in ${#outs[@]} PDF(s): $out_dir"
+  fi
   if ((open)); then
-    if ((kept == 1)); then
+    if ((${#outs[@]} == 1)); then
       xdg-open "${outs[0]}" >/dev/null 2>&1 &
     else
       xdg-open "$out_dir" >/dev/null 2>&1 &
