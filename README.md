@@ -29,13 +29,13 @@ works with SANE's built-in `fujitsu` backend; no firmware or extra driver is nee
 ## Install
 
 ```bash
-omarchy plugin add https://github.com/tawman/omarchy-scansnap.git --enable
+omarchy plugin add https://github.com/nnutter/omarchy-scansnap.git --enable
 ```
 
 ## Remove
 
 ```bash
-omarchy plugin remove io.github.tawman.scansnap
+omarchy plugin remove io.github.nnutter.scansnap
 ```
 
 Removing the plugin leaves your scans and the thumbnail cache (`~/.cache/scansnap`) in place.
@@ -80,8 +80,8 @@ Omarchy keeps these settings in `~/.config/omarchy/shell.json`. The panel sets
 "After a scan" itself; change the others from a terminal:
 
 ```
-omarchy bar set io.github.tawman.scansnap outputDir ~/Scans
-omarchy bar set io.github.tawman.scansnap ocrLanguage eng+deu
+omarchy bar set io.github.nnutter.scansnap outputDir ~/Scans
+omarchy bar set io.github.nnutter.scansnap ocrLanguage eng+deu
 ```
 
 ## Privacy and limits

@@ -7,7 +7,7 @@ import qs.Ui
 // Left-click opens the panel, middle-click starts a scan with the current settings.
 BarWidget {
   id: root
-  moduleName: "io.github.tawman.scansnap"
+  moduleName: "io.github.nnutter.scansnap"
 
   function injectPanel() {
     var target = panelLoader.item

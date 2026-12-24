@@ -11,7 +11,7 @@ import qs.Ui
 // and everything read back (file names, scanner messages) is shown as plain text.
 Panel {
   id: root
-  moduleName: "io.github.tawman.scansnap"
+  moduleName: "io.github.nnutter.scansnap"
   manageIpc: false
 
   property var anchorItem: null
