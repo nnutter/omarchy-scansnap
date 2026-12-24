@@ -184,6 +184,23 @@ text=$(pdftotext "$pdf" -)
 grep -q "ALPHA" <<<"$text" || fail "skewed page was not deskewed/OCR'd"
 grep -q "BRAVO" <<<"$text" || fail "upside-down page was not rotated/OCR'd"
 
+# Large angled text over the page must not be mistaken for the page's tilt.
+rm -f "$FAKE_PAGES"/*.pnm
+make_page "$FAKE_PAGES/p001.pnm" ANGLED
+magick -size 1800x1800 xc:none -font "$font" -fill gray30 -pointsize 120 -gravity center \
+  -annotate +0-60 "For Your Records Only" \
+  -annotate +0+100 "AutoPAY is ON" \
+  -background none -rotate -40 "$tmp/overlay.miff"
+magick "$FAKE_PAGES/p001.pnm" "$tmp/overlay.miff" -gravity center -compose over -composite \
+  "pnm:$FAKE_PAGES/p001.pnm"
+pdf=$(run_scan angled-overlay)
+bbox=$(pdftotext -bbox "$pdf" -)
+y_left=$(sed -n 's/.*yMin="\([^"]*\)"[^>]*>TEST<.*/\1/p' <<<"$bbox" | head -1)
+y_right=$(sed -n 's/.*yMin="\([^"]*\)"[^>]*>ANGLED<.*/\1/p' <<<"$bbox" | head -1)
+[[ -n $y_left && -n $y_right ]] || fail "page with angled text was not OCR'd"
+awk -v a="$y_left" -v b="$y_right" 'BEGIN { d = a - b; if (d < 0) d = -d; exit !(d < 4) }' ||
+  fail "page with angled text was tilted: TEST y=$y_left, ANGLED y=$y_right"
+
 # A short cropped-length page with staggered text blocks must not be tilted.
 rm -f "$FAKE_PAGES"/*.pnm
 magick -size 1275x300 xc:white -font "$font" -fill black -pointsize 30 -gravity northwest \

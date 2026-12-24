@@ -349,9 +349,10 @@ magick_capped() {
 # Deskew and measure ink coverage from a small grayscale preview: find the angle
 # that makes the text lines densest in a projection, scored in narrow strips so
 # staggered blocks of lines do not tilt a short page (searching both axes so it
-# works before the coarse 90-degree orientation step). Also report the text-line
-# axis and the fraction of dark pixels so blank pages can be skipped. Standard
-# library Python only.
+# works before the coarse 90-degree orientation step). Thick strokes are left
+# out when thinner text remains, so large angled text such as a watermark cannot
+# dominate the angle. Also report the text-line axis and the fraction of dark
+# pixels so blank pages can be skipped. Standard library Python only.
 deskew_py=$(cat <<'PY'
 import math
 import sys
@@ -415,7 +416,7 @@ def estimate(path):
     th = otsu(pix)
     mx = max(2, int(w * 0.04))
     my = max(2, int(h * 0.04))
-    pts = []
+    mask = bytearray(w * h)
     dark = 0
     for y in range(my, h - my):
         row = y * w
@@ -424,11 +425,35 @@ def estimate(path):
             if v < 180:
                 dark += 1
             if v <= th:
-                pts.append((x, y))
+                mask[row + x] = 1
     inner = max(1, (w - 2 * mx) * (h - 2 * my))
     ink = dark / float(inner)
+    pts = [(i % w, i // w) for i in range(w * h) if mask[i]]
     if len(pts) < 100 or ink < 0.0005 or len(pts) > inner * 0.6:
         return 0.0, ink, ''
+    # Large angled text has thick strokes that can outweigh the body text in a
+    # projection. Drop thick-stroke pixels when enough thin text remains.
+    thick = bytearray(w * h)
+    for y in range(1, h - 1):
+        row = y * w
+        prev = row - w
+        nxt = row + w
+        for x in range(1, w - 1):
+            if (mask[row + x] and mask[prev + x] and mask[nxt + x]
+                    and mask[row + x - 1] and mask[row + x + 1]
+                    and mask[prev + x - 1] and mask[prev + x + 1]
+                    and mask[nxt + x - 1] and mask[nxt + x + 1]):
+                thick[row + x] = 1
+    near = bytearray(w * h)
+    for y in range(h):
+        for x in range(w):
+            if thick[y * w + x]:
+                for yy in range(max(0, y - 2), min(h - 1, y + 2) + 1):
+                    for xx in range(max(0, x - 2), min(w - 1, x + 2) + 1):
+                        near[yy * w + xx] = 1
+    thin = [p for p in pts if not near[p[1] * w + p[0]]]
+    if len(thin) >= max(100, int(len(pts) * 0.10)):
+        pts = thin
     if len(pts) > 30000:
         pts = pts[::len(pts) // 30000 + 1]
     npts = len(pts)
@@ -439,6 +464,12 @@ def estimate(path):
         ca = math.cos(a)
         sa = math.sin(a)
         bins = {}
+        strip_points = [0] * strips
+        strip_min = [0.0] * strips
+        strip_max = [0.0] * strips
+        for st in range(strips):
+            strip_min[st] = float('inf')
+            strip_max[st] = float('-inf')
         for x, y in pts:
             if axis == 'col':
                 c = x * ca + y * sa
@@ -446,9 +477,28 @@ def estimate(path):
             else:
                 c = -x * sa + y * ca
                 strip = int(x * strips / float(w))
+            if strip < 0:
+                strip = 0
+            elif strip >= strips:
+                strip = strips - 1
+            strip_points[strip] += 1
+            if c < strip_min[strip]:
+                strip_min[strip] = c
+            if c > strip_max[strip]:
+                strip_max[strip] = c
             k = (strip, int(math.floor(c)))
             bins[k] = bins.get(k, 0) + 1
-        return sum(v * v for v in bins.values()) / float(npts)
+        sharpness = sum(v * v for v in bins.values()) / float(npts)
+        # Compare each angle against the noise expected in its own strips:
+        # the projected span changes with angle, so a raw sum favours diagonal
+        # angles on pages with many horizontal lines.
+        expected = 1.0
+        for st in range(strips):
+            ns = strip_points[st]
+            if ns > 1:
+                span = max(1.0, strip_max[st] - strip_min[st] + 1.0)
+                expected += ns * (ns - 1.0) / (span * npts)
+        return sharpness / expected
 
     best = (-1.0, 0.0, 'row')
     for axis in ('row', 'col'):
@@ -465,12 +515,10 @@ def estimate(path):
             if s > best_s:
                 best_s = s
                 best_a = a
-    # Score each projection against the noise of its own span, and require a
-    # clear gain over straight text. Narrow strips keep separate blocks of
-    # staggered lines (for example on a short cropped page) from aligning.
-    span = h if axis == 'row' else w
-    baseline = 1.0 + (npts - 1.0) / float(strips * span)
-    if (best_s < baseline * 1.5 or abs(best_a) < 0.25
+    # Require a clear gain over straight text. Narrow strips keep separate
+    # blocks of staggered lines (for example on a short cropped page) from
+    # aligning.
+    if (best_s < 1.5 or abs(best_a) < 0.25
             or best_s < score(0.0, axis) * 1.03):
         return 0.0, ink, axis
     return -best_a, ink, axis
