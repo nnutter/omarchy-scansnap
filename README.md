@@ -46,7 +46,7 @@ Removing the plugin leaves your scans and the thumbnail cache (`~/.cache/scansna
 |---|---|
 | Save scans to | `~/Documents/ScanSnap` |
 | Default paper size | US Letter |
-| Default sides | Both sides |
+| Default sides | Both |
 | Default colour | Auto |
 | Default quality | 300 dpi |
 | Default crop sides | Off |

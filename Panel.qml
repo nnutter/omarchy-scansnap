@@ -61,7 +61,7 @@ Panel {
   property bool cropLengthChosen: false
   property bool skipBlankChosen: false
   readonly property string paperSize: paperChoice || ({ "US Legal": "legal" })[String(setting("paperSize", "US Letter"))] || "letter"
-  readonly property string sides: sidesChoice || ({ "Front only": "front", "Singles": "singles" })[String(setting("sides", "Both sides"))] || "both"
+  readonly property string sides: sidesChoice || ({ "Both": "both", "Both sides": "both", "Front": "front", "Front only": "front", "Singles": "singles" })[String(setting("sides", "Both"))] || "both"
   readonly property string colorMode: colorChoice || ({ "Colour": "color", "Grey": "gray", "Black & white": "bw" })[String(setting("color", "Auto"))] || "auto"
   readonly property string resolution: resChoice || (String(setting("resolution", "300 dpi")).match(/^(150|300|600)/) || ["", "300"])[1]
   readonly property bool cropSides: cropSidesChosen ? cropSidesChoice : setting("cropSides", false) === true
